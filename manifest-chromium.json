@@ -1,9 +1,9 @@
 {
 	"manifest_version": 3,
-	"name": "Save private window cookies",
-	"description": "Save cookies and local storage in private windows and restore them when a new private window is opened.",
-	"version": "1.4.1",
-	"homepage_url": "https://github.com/Adam777Z/save-private-window-cookies-web-browser-extension",
+	"name": "Save private window data",
+	"description": "Save cookies and local storage data in private windows and restore them when a new private window is opened.",
+	"version": "1.5.0",
+	"homepage_url": "https://github.com/Adam777Z/save-private-window-data-web-browser-extension",
 	"author": "Adam777",
 	"icons": {
 		"16": "icons/icon-16x16.png",
