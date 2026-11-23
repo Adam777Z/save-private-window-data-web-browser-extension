@@ -26,7 +26,7 @@ Options (Mozilla Firefox)
 
 ## Install
 - [Mozilla Firefox](https://addons.mozilla.org/en-US/firefox/addon/save-private-window-data/)
-- [Google Chrome](https://chrome.google.com/webstore/detail/save-private-window-data/ojefealibpfjmbmljkdnhgobfllfempa)
+- [Google Chrome](https://chromewebstore.google.com/detail/save-private-window-data/ojefealibpfjmbmljkdnhgobfllfempa)
 - [Microsoft Edge](https://microsoftedge.microsoft.com/addons/detail/save-private-window-data/okhnojkilenjjeoeejhkodmdfhojicei)
 
 ## Credits
