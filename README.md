@@ -18,7 +18,7 @@ No data is collected.
 #### Permissions
 - **Access data for all websites**: to save and restore cookies and local storage data in private windows for all websites
 - **Download files and read and modify the browser's download history**: to back up the saved cookies
-- **Clear recent browsing history, cookies, and related data** (Mozilla Firefox only, done differently for Chromium because of API differences): only used to clear all cookies in open private windows when using the **Delete stored cookies** button and on Restore, before restoring the saved cookies
+- **Clear recent browsing history, cookies, and related data** (Mozilla Firefox only, done differently for Chromium because of API differences): only used to clear all cookies in open private windows when using the **Delete stored data** button and on Restore, before restoring the saved cookies
 
 ## Screenshot
 ![Screenshot of Options (Mozilla Firefox)](screenshots/firefox.png)\
