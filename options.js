@@ -1,7 +1,31 @@
 var isFirefox = navigator.userAgent.indexOf('Firefox') !== -1;
 var cookie_store = isFirefox ? 'firefox-private' : '1';
+var local_storage_key_prefix = 'local_storage_origin:';
 var file_input = document.querySelector('#file_input');
 var objectURL, downloadID;
+
+async function get_saved_local_storage() {
+	await chrome.runtime.sendMessage({ 'action': 'migrate-local-storage' });
+
+	let res = await chrome.storage.local.get('local_storage_origins');
+	let origins = res['local_storage_origins'] || [];
+	let keys = origins.map((origin) => local_storage_key_prefix + origin);
+	let stored = keys.length ? await chrome.storage.local.get(keys) : {};
+	let local_storage = {};
+
+	for (let origin of origins) {
+		local_storage[origin] = stored[local_storage_key_prefix + origin];
+	}
+
+	return local_storage;
+}
+
+async function replace_saved_local_storage(local_storage) {
+	await chrome.runtime.sendMessage({
+		'action': 'replace-local-storage',
+		'values': local_storage
+	});
+}
 
 async function is_private_window_open() {
 	let private_window_open = false;
@@ -105,20 +129,11 @@ async function update_save_button() {
 }
 
 function update_storage_space_used() {
-	// chrome.storage.local.getBytesInUse().then((bytesUsed) => {
-	// 	document.querySelector('#storage_space_used').textContent = parseFloat((bytesUsed / Math.pow(1024, 1)).toFixed(2));
-	// });
-
-	let bytesUsed = 0;
-
-	chrome.storage.local.get([ 'cookies', 'local_storage' ]).then((res) => {
-		let data = { 'cookies': res['cookies'] || [], 'local_storage': res['local_storage'] || {} };
-		if (data['cookies'].length || Object.keys(data['local_storage']).length) {
-			bytesUsed = new TextEncoder().encode(
-				JSON.stringify(data)
-			).length;
-		}
-
+	Promise.all([
+		chrome.storage.local.getBytesInUse(),
+		chrome.storage.local.getBytesInUse('auto_save')
+	]).then(([totalBytes, optionBytes]) => {
+		let bytesUsed = Math.max(0, totalBytes - optionBytes);
 		document.querySelector('#storage_space_used').textContent = parseFloat((bytesUsed / Math.pow(1024, 1)).toFixed(2));
 		document.querySelector('#delete').disabled = bytesUsed === 0;
 		document.querySelector('#backup').disabled = bytesUsed === 0;
@@ -141,7 +156,7 @@ chrome.storage.onChanged.addListener((changes) => {
 		update_save_button();
 	}
 
-	if (changes['cookies'] || changes['local_storage']) {
+	if (changes['cookies'] || changes['local_storage'] || Object.keys(changes).some((key) => key.startsWith(local_storage_key_prefix))) {
 		update_storage_space_used();
 	}
 });
@@ -203,7 +218,9 @@ document.querySelector('#auto_save').addEventListener('change', (event) => {
 });
 
 document.querySelector('#delete').addEventListener('click', () => {
-	chrome.storage.local.remove([ 'cookies', 'local_storage' ]).then(async () => {
+	replace_saved_local_storage({}).then(async () => {
+		await chrome.storage.local.remove('cookies');
+
 		update_storage_space_used();
 
 		if (await is_private_window_open()) {
@@ -223,9 +240,12 @@ chrome.downloads.onChanged.addListener((download) => {
 });
 
 document.querySelector('#backup').addEventListener('click', () => {
-	chrome.storage.local.get([ 'cookies', 'local_storage' ]).then((res) => {
-		if (res['cookies'] || res['local_storage']) {
-			let backup = { 'cookies': res['cookies'] || [], 'local_storage': res['local_storage'] || {} };
+	Promise.all([
+		chrome.storage.local.get('cookies'),
+		get_saved_local_storage()
+	]).then(([res, local_storage]) => {
+		if (res['cookies'] || Object.keys(local_storage).length) {
+			let backup = { 'cookies': res['cookies'] || [], 'local_storage': local_storage };
 			objectURL = URL.createObjectURL(new Blob([JSON.stringify(backup)], { 'type': 'application/json' }));
 
 			chrome.downloads.download({
@@ -286,11 +306,10 @@ file_input.addEventListener('change', () => {
 			}
 		}
 
-		let stored = { 'cookies': cookies };
+		await chrome.storage.local.set({ 'cookies': cookies });
 		if (local_storage) {
-			stored['local_storage'] = local_storage;
+			await replace_saved_local_storage(local_storage);
 		}
-		await chrome.storage.local.set(stored);
 		file_input.value = '';
 
 		if (await is_private_window_open()) {

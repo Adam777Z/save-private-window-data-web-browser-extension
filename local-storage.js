@@ -4,13 +4,20 @@
 	}
 
 	const origin = location.origin;
+	const toggleObserverEvent = 'save-private-window-data-toggle-local-storage-observer';
+	const autoSaveInterval = 10_000;
+	const autoSaveDebounce = 2_000;
 	let autoSave = false;
+	let autoSaveSettingChanged = false;
 	let valuesReady = false;
 	let lastSavedValues;
 	let saveInProgress = false;
+	let savePending = false;
+	let saveInterval;
+	let saveTimeout;
 
 	function getValues() {
-		let values = {};
+		let values = Object.create(null);
 
 		for (let index = 0; index < localStorage.length; index++) {
 			let key = localStorage.key(index);
@@ -20,15 +27,37 @@
 		return values;
 	}
 
+	function valuesEqual(values, savedValues) {
+		let keys = Object.keys(values);
+		let savedKeys = Object.keys(savedValues);
+
+		if (keys.length != savedKeys.length) {
+			return false;
+		}
+
+		for (let key of keys) {
+			if (!Object.prototype.hasOwnProperty.call(savedValues, key) || values[key] !== savedValues[key]) {
+				return false;
+			}
+		}
+
+		return true;
+	}
+
 	function restoreValues() {
-		return chrome.storage.local.get('local_storage').then((res) => {
-			let values = res['local_storage'] && res['local_storage'][origin];
+		return chrome.runtime.sendMessage({
+			'action': 'load-local-storage',
+			'origin': origin
+		}).then((res) => {
+			let values = res && res['values'];
 
 			if (values) {
 				for (let [key, value] of Object.entries(values)) {
 					localStorage.setItem(key, value);
 				}
 			}
+
+			return values;
 		});
 	}
 
@@ -46,21 +75,68 @@
 
 	chrome.storage.onChanged.addListener((changes) => {
 		if (changes['auto_save']) {
-			autoSave = changes['auto_save']['newValue'];
+			autoSaveSettingChanged = true;
+			setAutoSave(changes['auto_save']['newValue']);
 		}
 	});
 	chrome.storage.local.get('auto_save').then((res) => {
-		autoSave = res['auto_save'];
+		if (!autoSaveSettingChanged) {
+			setAutoSave(res['auto_save']);
+		}
 	});
 
+	function setAutoSave(enabled) {
+		autoSave = Boolean(enabled);
+		window.dispatchEvent(new CustomEvent(toggleObserverEvent, { 'detail': autoSave }));
+
+		if (!autoSave) {
+			clearInterval(saveInterval);
+			clearTimeout(saveTimeout);
+			saveInterval = undefined;
+			saveTimeout = undefined;
+			lastSavedValues = undefined;
+			savePending = false;
+		}
+
+		if (!valuesReady) {
+			return;
+		}
+
+		if (autoSave) {
+			if (saveInterval === undefined) {
+				saveInterval = setInterval(saveLocalStorage, autoSaveInterval);
+			}
+			scheduleSaveLocalStorage();
+		}
+	}
+
+	function scheduleSaveLocalStorage() {
+		if (!autoSave || !valuesReady) {
+			return;
+		}
+
+		clearTimeout(saveTimeout);
+		saveTimeout = setTimeout(() => {
+			saveTimeout = undefined;
+			saveLocalStorage();
+		}, autoSaveDebounce);
+	}
+
 	function saveLocalStorage() {
-		if (!autoSave || !valuesReady || saveInProgress) {
+		if (!autoSave || !valuesReady) {
+			return;
+		}
+		if (saveInProgress) {
+			savePending = true;
 			return;
 		}
 
 		let values = getValues();
-		let serializedValues = JSON.stringify(values);
-		if (serializedValues == lastSavedValues) {
+		if (lastSavedValues && valuesEqual(values, lastSavedValues)) {
+			return;
+		}
+		if (lastSavedValues === undefined && Object.keys(values).length === 0) {
+			lastSavedValues = values;
 			return;
 		}
 
@@ -70,12 +146,24 @@
 			'origin': origin,
 			'values': values
 		}).then(() => {
-			lastSavedValues = serializedValues;
-		}).catch(() => {}).finally(() => {
+			if (autoSave) {
+				lastSavedValues = values;
+			}
+		}).catch((error) => {
+			console.error('Failed to save private local storage.', error);
+		}).finally(() => {
 			saveInProgress = false;
+			if (savePending) {
+				savePending = false;
+				if (autoSave) {
+					scheduleSaveLocalStorage();
+				}
+			}
 		});
 	}
 
+	window.addEventListener('save-private-window-data-local-storage-changed', scheduleSaveLocalStorage);
+	window.addEventListener('storage', scheduleSaveLocalStorage);
 	document.addEventListener('visibilitychange', () => {
 		if (document.visibilityState == 'hidden') {
 			saveLocalStorage();
@@ -83,8 +171,11 @@
 	});
 	addEventListener('pagehide', saveLocalStorage);
 
-	restoreValues().then(() => {
+	restoreValues().then((savedValues) => {
+		if (savedValues && autoSave) {
+			lastSavedValues = savedValues;
+		}
 		valuesReady = true;
-		setInterval(saveLocalStorage, 1000);
+		setAutoSave(autoSave);
 	});
 })();

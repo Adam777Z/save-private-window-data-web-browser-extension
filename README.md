@@ -11,6 +11,8 @@ How to use:
 4. Use the **Save data from private windows** button or **Save automatically** in the extension's Options
 5. The private window can be closed now, the saved cookies and local storage data will be restored automatically when a new private window is opened
 
+When enabled, automatic local storage saves are triggered by page changes after a short debounce, with a 10-second checkpoint and additional saves when a page is hidden or navigated away from.
+
 This is a simple extension.\
 Cookies and local storage data are stored locally.\
 No data is collected.
